@@ -1,0 +1,138 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>README preview</title><style>
+body{margin:0;background:#0d1117;color:#f0f6fc;font:16px/1.5 -apple-system,"Segoe UI","Noto Sans",sans-serif}
+body:has(#light:checked){background:#fff;color:#1f2328}
+nav{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:12px 20px;background:#0d0c12;color:#f2f1f8;border-bottom:1px solid #373458;font-size:14px}
+nav label{display:flex;align-items:center;gap:6px} select,input[type=file]{background:#222038;color:inherit;border:1px solid #373458;padding:5px;font:inherit}
+fieldset{display:flex;gap:12px;margin:0;padding:2px 10px 6px;border:1px solid #373458} legend{color:#aeabc4} input[type=color]{width:40px;height:26px;padding:0;border:1px solid #373458;background:none}
+input{accent-color:var(--accent)}
+#picked{color:#ffb86b;font-family:monospace;user-select:all}
+#status{color:#caffa6} #status.bad{color:#ff9a9a}
+main{box-sizing:border-box;max-width:896px;margin:24px auto;padding:24px;border:1px solid #8b949e55;border-radius:6px}
+body:has(#phone:checked) main{max-width:390px} body.over main{outline:2px dashed var(--accent)}
+main img{max-width:100%;box-sizing:content-box} a{color:#4493f8} body:has(#light:checked) main a{color:#0969da} p{margin:0 0 16px}
+body:not(:has(#me:checked)) #about{display:none}
+button{background:#222038;color:inherit;border:1px solid #373458;box-shadow:3px 3px #000;padding:5px 12px;font:inherit;cursor:pointer}
+</style><nav>
+<button id="replay">Replay intro</button>
+<label>Appear <select id="style"></select></label>
+<label>Font <select id="font"></select></label>
+<label>Add TTF or OTF <input type="file" id="file" accept=".ttf,.otf,.woff,.woff2" multiple></label>
+<label>Weight <input type="range" id="weight" min="100" max="900" step="50"><output id="w"></output></label>
+<label>Outline <input type="range" id="outline" min="0" max="24" step="0.5"><output id="o"></output></label>
+<label><input type="checkbox" id="heads"> Headings too</label>
+<fieldset><legend>Accent colour</legend><input type="color" id="ACCENT" aria-label="Accent colour"></fieldset>
+<fieldset><legend>Grid UI</legend><input type="color" id="UI" aria-label="Grid UI colour"><button id="stud">Stud's</button></fieldset>
+<fieldset><legend>Name</legend><label>Letters <input type="color" id="FILL"></label><label>Start <input type="color" id="NAME1"></label><label>End <input type="color" id="NAME2"></label></fieldset>
+<fieldset><legend>Fursona</legend><label>Start <input type="color" id="CAT1"></label><label>End <input type="color" id="CAT2"></label></fieldset>
+<label><input type="checkbox" id="me" checked> About me</label>
+<label><input type="checkbox" id="light"> Light mode</label>
+<label><input type="checkbox" id="phone"> Phone width</label>
+<output id="picked"></output>
+<span id="status" role="status"></span>
+</nav><main>@@README@@</main>
+<script type="application/json" id="data">@@DATA@@</script>
+<script>
+const D = JSON.parse(document.getElementById('data').textContent), $ = id => document.getElementById(id)
+const say = (text, bad) => { $('status').textContent = text; $('status').className = bad ? 'bad' : '' }
+const option = name => $('font').add(new Option(name.replace(/\.\w+$/, ''), name))
+const pics = [...document.querySelectorAll('main img')].map(img => [img, img.getAttribute('src').replace(/^assets\/|\.svg$/g, '')])
+Object.keys(D.fonts).forEach(option)
+$('font').value = D.font
+for (const name in D.styles) $('style').add(new Option(name))
+$('style').value = D.style
+const mode = () => $('light').checked ? 'light' : 'dark'
+const ids = Object.keys(D.colours.dark)
+const show = () => { for (const id of ids) $(id).value = D.colours[mode()][id] }
+show()
+$('weight').value = D.weight
+$('outline').value = D.outline
+$('heads').checked = D.heads
+let run = 0
+const last = new Map()
+
+// The same sum as shades() in make.py.
+function shades(ui) {
+  const channels = colour => [1, 3, 5].map(i => parseInt(colour.slice(i, i + 2), 16)), u = channels(ui), s = channels(D.stud)
+  return Object.fromEntries(Object.entries(D.shades).map(([name, [colour, share]]) => [name, '#' + channels(colour).map((c, i) =>
+    Math.min(255, Math.max(0, Math.trunc(c + (u[i] - s[i]) * share + .5))).toString(16).padStart(2, '0')).join('')]))
+}
+
+// The same sum as light() in make.py.
+function light(name, colour) {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(colour.slice(i, i + 2), 16) / 255), hi = Math.max(r, g, b), lo = Math.min(r, g, b), d = hi - lo
+  let l = (hi + lo) / 2, s = d && d / (l <= .5 ? hi + lo : 2 - hi - lo)
+  const h = d && (hi === r ? (g - b) / d + 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4) % 6
+  if (['TOP', 'BOTTOM'].includes(name)) [l, s] = [1 - l / 2, Math.min(1, s * 1.6)]
+  else if (['SOFT', 'GRID', 'TEXT'].includes(name)) l = 1 - l
+  else [l, s] = [Math.min(1, Math.max(0, .95 - (l - .1) * 1.3)), Math.min(1, s * 1.6)]
+  const a = s * Math.min(l, 1 - l)
+  return '#' + [0, 8, 4].map(n => { const k = (n + h * 2) % 12; return Math.floor((l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))) * 255 + .5).toString(16).padStart(2, '0') }).join('')
+}
+
+// The same as theme() in make.py.
+function theme(colours, isLight) {
+  let all = {...shades(colours.UI), TEXT: '#f2f1f8'}
+  if (isLight) all = Object.fromEntries(Object.entries(all).map(([name, colour]) => [name, light(name, colour)]))
+  return {...colours, ...all, SHADOW: isLight ? '#00000030' : '#000', GLOW: isLight ? '00' : '55'}
+}
+
+// The same sum as fit() in make.py.
+function fit(weight) {
+  const c = document.createElement('canvas').getContext('2d')
+  c.font = `${weight} 200px Trial`
+  const m = c.measureText(D.name), l = -m.actualBoundingBoxLeft, t = -m.actualBoundingBoxAscent, b = m.actualBoundingBoxDescent
+  const k = Math.min(D.box.width / (m.actualBoundingBoxRight - l), D.box.height / (b - t))
+  return {SIZE: k * 200, X: D.box.x - l * k, Y: D.box.middle - (t + b) / 2 * k, STROKE: k * 2 * $('outline').value}
+}
+
+// Editing skips the intro, so that a colour can be seen while it is picked.
+async function draw(intro) {
+  const me = ++run, name = $('font').value, url = D.fonts[name], weight = $('weight').value
+  $('w').value = weight
+  $('o').value = $('outline').value + '%'
+  document.documentElement.style.setProperty('--accent', $('ACCENT').value)
+  const face = new FontFace('Trial', `url(${url})`, {weight: '100 900'})
+  try { await face.load() } catch { return say(`${name} isn't a font the browser can read.`, true) }
+  if (me !== run) return
+  document.fonts.clear()
+  document.fonts.add(face)
+  const heads = $('heads').checked, colours = D.colours[mode()]
+  for (const id of ids) colours[id] = $(id).value
+  $('picked').value = `${mode()} | ${name} ${weight} | outline ${$('outline').value}% | letters ${colours.FILL} | name ${colours.NAME1} to ${colours.NAME2} | fursona ${colours.CAT1} to ${colours.CAT2} | accent ${colours.ACCENT} | grid UI ${colours.UI} | ${$('style').value.toLowerCase()}${heads ? ' | headings too' : ''}`
+  const values = {TITLE: url, WEIGHT: weight, HEAD: heads ? url : D.inter, HEADWEIGHT: heads ? weight : 700, ...D.styles[$('style').value], ...theme(colours, mode() === 'light'), ...fit(weight), SKIP: intro === true ? 0 : 5}
+  for (const [img, id] of pics) {
+    let svg = D.templates[id]
+    if (!svg) continue
+    for (const [k, v] of Object.entries(values)) svg = svg.replaceAll(`@@${k}@@`, () => v)
+    // One that hasn't changed keeps its animation going.
+    if (intro !== true && last.get(img) === svg) continue
+    if (last.has(img)) URL.revokeObjectURL(img.src)
+    last.set(img, svg)
+    img.src = URL.createObjectURL(new Blob([svg], {type: 'image/svg+xml'}))
+  }
+  say('')
+}
+
+async function add(files) {
+  for (const file of files) {
+    const url = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(file) })
+    try { await new FontFace('Check', `url(${url})`).load() } catch { say(`${file.name} isn't a font the browser can read.`, true); continue }
+    if (!D.fonts[file.name]) option(file.name)
+    D.fonts[file.name] = url
+    $('font').value = file.name
+    await draw()
+  }
+}
+
+for (const id of ['font', 'weight', 'outline', 'heads', ...ids]) $(id).addEventListener('input', draw)
+$('light').addEventListener('input', () => { show(); draw() })
+$('replay').addEventListener('click', () => draw(true))
+$('stud').addEventListener('click', () => { $('UI').value = D.stud; draw() })
+$('style').addEventListener('input', () => draw(true))
+document.querySelector('main a:has(img[src*="b-banner"])').addEventListener('click', e => { e.preventDefault(); draw(true) })
+$('file').addEventListener('change', e => add(e.target.files))
+addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('over') })
+addEventListener('dragleave', () => document.body.classList.remove('over'))
+addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('over'); add(e.dataTransfer.files) })
+draw(true)
+</script></html>
