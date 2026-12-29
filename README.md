@@ -46,4 +46,4 @@
 
 <!-- /upstream -->
 
-<!-- The emoji drawings are from Twemoji (https://github.com/jdecked/twemoji), CC BY 4.0. -->
+<!-- The emoji drawings are from EmojiTwo (https://github.com/EmojiTwo/emojitwo), CC BY 4.0. -->
